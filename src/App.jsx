@@ -347,6 +347,62 @@ export default function App() {
       .slice(0, 10);
   }, [communesData]);
 
+  const swotData = useMemo(() => {
+    const totalInsured = portfolioData?.totalInsured || 0;
+    const zoneHighRisk = (zoneTotalsData.IIb || 0) + (zoneTotalsData.III || 0);
+    const highRiskShare = totalInsured > 0 ? (zoneHighRisk / totalInsured) * 100 : 0;
+    const residentialShare = pieData.find((d) => d.name === 'Résidentiel')?.value || 0;
+    const top10Share = top10Communes.reduce((acc, c) => acc + c.indiceConcentration, 0);
+
+    if (selectedCommune) {
+      return {
+        strengths: [
+          `Capital assuré significatif: ${(selectedCommune.sumInsured / 1_000_000).toFixed(1)} M DA.`,
+          `Volume actif stable: ${selectedCommune.nbPolices.toLocaleString('fr-FR')} polices.`,
+          `Profil dominant: ${selectedCommune.categorie}.`,
+        ],
+        weaknesses: [
+          `Exposition élevée: ratio ${selectedCommune.ratioExposition.toFixed(2)}.`,
+          `Concentration locale: ${selectedCommune.indiceConcentration.toFixed(2)}% du portefeuille.`,
+          `Dépendance à la zone ${selectedCommune.zoneRPA}.`,
+        ],
+        opportunities: [
+          'Rééquilibrer les contrats vers des zones RPA moins exposées.',
+          'Renforcer la prévention technique sur les risques matériels.',
+          'Ajuster la tarification en fonction de la sinistralité locale.',
+        ],
+        threats: [
+          'Hausse potentielle du PML en cas d événement majeur.',
+          'Volatilité du risque liée à la concentration géographique.',
+          'Pression sur la marge en cas de sous-tarification persistante.',
+        ],
+      };
+    }
+
+    return {
+      strengths: [
+        `Portefeuille volumineux: ${(totalInsured / 1_000_000_000).toFixed(2)} Mrd DA assurés.`,
+        `Base clients active: ${(portfolioData?.totalPolicies || 0).toLocaleString('fr-FR')} polices.`,
+        `Mix résidentiel dominant (${residentialShare.toFixed(1)}%) généralement plus stable.`,
+      ],
+      weaknesses: [
+        `Part élevée en zones IIb/III: ${highRiskShare.toFixed(1)}%.`,
+        `Concentration Top 10 communes: ${top10Share.toFixed(1)}% du total.`,
+        `Ratio d'exposition global à surveiller: ${kpis.ratio}.`,
+      ],
+      opportunities: [
+        'Réallocation progressive vers zones 0/I/IIa pour lisser le risque.',
+        'Programmes de mitigation sur les communes à concentration critique.',
+        'Segmentation plus fine des garanties et franchises par zone RPA.',
+      ],
+      threats: [
+        'Accumulation en zones sismiques pouvant amplifier les pertes.',
+        'Inflation des coûts de reconstruction et hausse du MPL projeté.',
+        'Risque de dépendance excessive à quelques pôles urbains.',
+      ],
+    };
+  }, [selectedCommune, portfolioData, zoneTotalsData, pieData, top10Communes, kpis.ratio]);
+
   return (
     <div className="flex h-screen bg-slate-100 font-sans text-slate-800 overflow-hidden">
       {/* SIDEBAR */}
@@ -695,6 +751,16 @@ export default function App() {
             </div>
           </div>
 
+          <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+            <h2 className="text-lg font-bold text-slate-800 mb-4">Analyse SWOT</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              <SwotColumn title="Forces" accent="text-emerald-700" bg="bg-emerald-50" items={swotData.strengths} />
+              <SwotColumn title="Faiblesses" accent="text-amber-700" bg="bg-amber-50" items={swotData.weaknesses} />
+              <SwotColumn title="Opportunités" accent="text-blue-700" bg="bg-blue-50" items={swotData.opportunities} />
+              <SwotColumn title="Menaces" accent="text-rose-700" bg="bg-rose-50" items={swotData.threats} />
+            </div>
+          </div>
+
             </>
           )}
         </div>
@@ -735,6 +801,19 @@ function LegendItem({ color, label, value }) {
         <span className="text-xs font-medium text-slate-500">{label}</span>
       </div>
       <span className="text-sm font-bold text-slate-800">{value}</span>
+    </div>
+  );
+}
+
+function SwotColumn({ title, items, accent, bg }) {
+  return (
+    <div className={`rounded-xl p-4 ${bg}`}>
+      <h3 className={`text-sm font-bold uppercase tracking-wide mb-3 ${accent}`}>{title}</h3>
+      <ul className="space-y-2">
+        {items.map((item) => (
+          <li key={item} className="text-sm text-slate-700 leading-relaxed">{item}</li>
+        ))}
+      </ul>
     </div>
   );
 }
