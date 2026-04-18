@@ -1,0 +1,525 @@
+import { useState, useMemo } from 'react';
+import { 
+  LayoutDashboard, MapPin, TrendingUp, AlertTriangle, 
+  Settings, Search, Bell, DollarSign, FileText, Shield, 
+  X
+} from 'lucide-react';
+import { 
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+  LineChart, Line, CartesianGrid, PieChart, Pie
+} from 'recharts';
+
+// --- MOCK DATA ---
+const WILAYAS = [
+  "Alger", "Oran", "Constantine", "Annaba", "Blida", "Batna", "Sétif", 
+  "Tizi Ouzou", "Sidi Bel Abbès", "Chlef", "Béjaïa", "Skikda", "Tiaret", 
+  "Tébessa", "Tlemcen", "Ouargla", "Ghardaïa", "Biskra", "Djelfa", "Médéa",
+  "Boumerdès", "El Oued", "Jijel", "Mostaganem", "Bordj Bou Arreridj",
+  "Tissemsilt", "Khenchela", "Souk Ahras", "Tipaza", "Mila", "Aïn Defla",
+  "Naâma", "Aïn Témouchent", "Guelma", "Tindouf", "Illizi", "Béchar",
+  "Adrar", "Tamanrasset", "El Tarf", "Laghouat", "El Bayadh", "Bouira",
+  "Saïda", "M'Sila", "Mascara", "Relizane", "Oum El Bouaghi"
+];
+
+const COMMUNES_MOCK_DATA = Array.from({ length: 50 }).map((_, i) => {
+  const isHotspot = i % 5 === 0;
+  return {
+    id: i + 1,
+    name: `Commune ${i + 1}`,
+    wilaya: WILAYAS[i % WILAYAS.length],
+    zoneRPA: ['0', 'I', 'IIa', 'IIb', 'III'][i % 5],
+    sumInsured: Math.round(Math.random() * 5000 + 100), // in millions DA
+    nbPolices: Math.floor(Math.random() * 1000 + 50),
+    indiceConcentration: isHotspot ? +(Math.random() * 1.5 + 1.2).toFixed(2) : +(Math.random() * 0.8 + 0.1).toFixed(2),
+    mpl: Math.round(Math.random() * 1500 + 50), // in millions DA
+    ratioExposition: +(Math.random() * 2 + 0.5).toFixed(2),
+    categorie: ['Résidentiel', 'Commercial', 'Industriel'][i % 3]
+  };
+});
+
+// Rename specific communes to make search testing easier
+COMMUNES_MOCK_DATA[0].name = "Alger Centre"; COMMUNES_MOCK_DATA[0].wilaya = "Alger";
+COMMUNES_MOCK_DATA[1].name = "Boumerdès"; COMMUNES_MOCK_DATA[1].wilaya = "Boumerdès";
+COMMUNES_MOCK_DATA[2].name = "Bab Ezzouar"; COMMUNES_MOCK_DATA[2].wilaya = "Alger";
+COMMUNES_MOCK_DATA[3].name = "Rouiba"; COMMUNES_MOCK_DATA[3].wilaya = "Alger";
+COMMUNES_MOCK_DATA[4].name = "Bordj El Kiffan"; COMMUNES_MOCK_DATA[4].wilaya = "Alger";
+
+const ZONE_COLORS = {
+  '0': '#22c55e',
+  'I': '#84cc16',
+  'IIa': '#eab308',
+  'IIb': '#f97316',
+  'III': '#ef4444'
+};
+
+const CATEGORY_COLORS = {
+  "Résidentiel": "#3b82f6",
+  "Commercial": "#8b5cf6",
+  "Industriel": "#f97316"
+};
+
+// Growth data for the line chart
+const EVOLUTION_DATA = [
+  { month: 'Jan', 2023: 100, 2024: 120, 2025: 140 },
+  { month: 'Fév', 2023: 102, 2024: 122, 2025: 142 },
+  { month: 'Mar', 2023: 103, 2024: 125, 2025: 146 },
+  { month: 'Avr', 2023: 105, 2024: 127, 2025: 149 },
+  { month: 'Mai', 2023: 106, 2024: 129, 2025: 153 },
+  { month: 'Juin', 2023: 108, 2024: 132, 2025: 158 },
+  { month: 'Juil', 2023: 110, 2024: 135, 2025: 161 },
+  { month: 'Aoû', 2023: 111, 2024: 137, 2025: 164 },
+  { month: 'Sep', 2023: 113, 2024: 140, 2025: 168 },
+  { month: 'Oct', 2023: 115, 2024: 143, 2025: 172 },
+  { month: 'Nov', 2023: 117, 2024: 145, 2025: 176 },
+  { month: 'Déc', 2023: 119, 2024: 148, 2025: 180 },
+];
+
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('Vue Générale');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCommune, setSelectedCommune] = useState(null);
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  // Filter for search autocomplete
+  const filteredCommunes = useMemo(() => {
+    if (!searchQuery) return [];
+    return COMMUNES_MOCK_DATA.filter(c => 
+      c.name.toLowerCase().startsWith(searchQuery.toLowerCase())
+    ).slice(0, 8);
+  }, [searchQuery]);
+
+  // Derived metrics based on selection
+  const kpis = useMemo(() => {
+    if (selectedCommune) {
+      return {
+        capital: (selectedCommune.sumInsured / 1000).toFixed(2) + " Mrd DA",
+        capitalTrend: "+2.1%", capitalUp: true,
+        police: selectedCommune.nbPolices.toLocaleString('fr-FR'),
+        policeTrend: "+1.5%", policeUp: true,
+        hotspots: selectedCommune.indiceConcentration > 1.5 ? "1 Commune" : "0",
+        hotspotsTrend: "Stable", hotspotsUp: false,
+        mpl: (selectedCommune.mpl / 1000).toFixed(2) + " Mrd DA",
+        mplTrend: "-0.5%", mplUp: false,
+        ratio: selectedCommune.ratioExposition.toFixed(2),
+        ratioTrend: "+0.05", ratioUp: true,
+      };
+    }
+    // Full portfolio default mock values
+    return {
+      capital: "142.7 Mrd DA", capitalTrend: "+8.3%", capitalUp: true,
+      police: "24 891", policeTrend: "+12.1%", policeUp: true,
+      hotspots: "7 Communes", hotspotsTrend: "+2", hotspotsUp: true,
+      mpl: "57.1 Mrd DA", mplTrend: "-3.2%", mplUp: false,
+      ratio: "1.34", ratioTrend: "+0.12", ratioUp: true,
+    };
+  }, [selectedCommune]);
+
+  // Derived bar chart data
+  const barChartData = useMemo(() => {
+    if (selectedCommune) {
+      return [
+        { zone: 'Zone 0', value: selectedCommune.zoneRPA === '0' ? selectedCommune.sumInsured / 1000 : 0 },
+        { zone: 'Zone I', value: selectedCommune.zoneRPA === 'I' ? selectedCommune.sumInsured / 1000 : 0 },
+        { zone: 'Zone IIa', value: selectedCommune.zoneRPA === 'IIa' ? selectedCommune.sumInsured / 1000 : 0 },
+        { zone: 'Zone IIb', value: selectedCommune.zoneRPA === 'IIb' ? selectedCommune.sumInsured / 1000 : 0 },
+        { zone: 'Zone III', value: selectedCommune.zoneRPA === 'III' ? selectedCommune.sumInsured / 1000 : 0 },
+      ];
+    }
+    return [
+      { zone: 'Zone 0', value: 2.1 },
+      { zone: 'Zone I', value: 8.4 },
+      { zone: 'Zone IIa', value: 31.2 },
+      { zone: 'Zone IIb', value: 48.6 },
+      { zone: 'Zone III', value: 52.4 },
+    ];
+  }, [selectedCommune]);
+
+  // Pie chart data
+  const pieData = useMemo(() => {
+    if (selectedCommune) {
+      return [
+        { name: 'Résidentiel', value: selectedCommune.categorie === 'Résidentiel' ? 100 : 0 },
+        { name: 'Commercial', value: selectedCommune.categorie === 'Commercial' ? 100 : 0 },
+        { name: 'Industriel', value: selectedCommune.categorie === 'Industriel' ? 100 : 0 },
+      ].filter(d => d.value > 0);
+    }
+    return [
+      { name: 'Résidentiel', value: 68 },
+      { name: 'Commercial', value: 22 },
+      { name: 'Industriel', value: 10 },
+    ];
+  }, [selectedCommune]);
+
+  // Top 10 Hotspots
+  const top10Communes = useMemo(() => {
+    return [...COMMUNES_MOCK_DATA]
+      .sort((a, b) => b.indiceConcentration - a.indiceConcentration)
+      .slice(0, 10);
+  }, []);
+
+  return (
+    <div className="flex h-screen bg-slate-100 font-sans text-slate-800 overflow-hidden">
+      {/* SIDEBAR */}
+      <aside className="w-20 xl:w-60 bg-slate-900 flex flex-col transition-all duration-300 shadow-xl z-20 shrink-0">
+        <div className="py-6 flex flex-col items-center border-b border-slate-700/50">
+          <img src="/logo_gam.png" alt="GAM Assurances" className="w-10 xl:w-[140px] transition-all object-contain bg-white/5 rounded p-1 xl:p-0" />
+        </div>
+        
+        <nav className="flex-1 py-6 px-3 flex flex-col gap-2">
+          {[
+            { icon: LayoutDashboard, label: 'Vue Générale' },
+            { icon: MapPin, label: 'Carte des Cumuls' },
+            { icon: TrendingUp, label: 'Évolution Temporelle' },
+            { icon: AlertTriangle, label: 'Points Chauds' },
+            { icon: Settings, label: 'Paramètres' },
+          ].map((item) => (
+            <button
+              key={item.label}
+              onClick={() => setActiveTab(item.label)}
+              className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all duration-200 ${
+                activeTab === item.label 
+                  ? 'bg-white text-slate-900 shadow-md font-semibold' 
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <item.icon size={22} className={activeTab === item.label ? "text-slate-800" : ""} />
+              <span className="hidden xl:block whitespace-nowrap">{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="p-4 border-t border-slate-700/50">
+          <div className="flex items-center gap-3 bg-slate-800/50 p-2 rounded-xl">
+             <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold shrink-0">
+               GA
+             </div>
+             <div className="hidden xl:block overflow-hidden">
+               <p className="text-sm font-semibold text-white truncate">GAM Assurances</p>
+               <p className="text-xs text-slate-400">Admin</p>
+             </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+        {/* TOP BAR */}
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-10 shadow-sm relative">
+          <h1 className="text-xl font-bold text-slate-800">{activeTab}</h1>
+          
+          {/* SEARCH COMPONENT */}
+          <div className="relative z-50">
+            <div className="relative flex items-center">
+              <Search className="absolute left-3 text-slate-400" size={18} />
+              <input 
+                type="text"
+                placeholder="Rechercher une commune (ex: Alger, Boumerdès...)"
+                className="w-[380px] h-10 pl-10 pr-10 bg-slate-100 border-none rounded-full text-sm focus:ring-2 focus:ring-blue-500 transition-all outline-none"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowDropdown(true);
+                }}
+                onFocus={() => setShowDropdown(true)}
+              />
+              {(searchQuery || selectedCommune) && (
+                <button 
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCommune(null);
+                    setShowDropdown(false);
+                  }}
+                  className="absolute right-3 text-slate-400 hover:text-red-500 transition-colors"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+
+            {/* DROPDOWN */}
+            {showDropdown && filteredCommunes.length > 0 && (
+              <div className="absolute top-12 left-0 w-full bg-white rounded-xl shadow-xl border border-slate-100 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                {filteredCommunes.map(c => (
+                  <button
+                    key={c.id}
+                    className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-center justify-between border-b border-slate-50 last:border-0 transition-colors"
+                    onClick={() => {
+                      setSelectedCommune(c);
+                      setSearchQuery(c.name);
+                      setShowDropdown(false);
+                    }}
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-800 block leading-tight">{c.name}</span>
+                      <span className="text-xs text-slate-400">{c.wilaya}</span>
+                    </div>
+                    <span 
+                      className="text-xs px-2 py-1 rounded-md font-medium text-white"
+                      style={{ backgroundColor: ZONE_COLORS[c.zoneRPA] }}
+                    >
+                      Zone {c.zoneRPA}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4">
+            <button className="relative p-2 text-slate-400 hover:text-slate-600 transition-colors">
+              <Bell size={22} />
+              <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-red-500 border-2 border-white rounded-full text-[9px] font-bold text-white flex items-center justify-center">3</span>
+            </button>
+            <div className="w-px h-6 bg-slate-200"></div>
+            <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold cursor-pointer hover:ring-2 hover:ring-blue-200 transition-all">
+              GA
+            </div>
+          </div>
+        </header>
+
+        {/* SCROLLABLE DASHBOARD CONTENT */}
+        <div className="flex-1 overflow-auto p-6">
+          
+          {selectedCommune && (
+            <div className="mb-6 bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-xl flex items-center justify-between animate-in fade-in">
+              <div className="flex items-center gap-2 font-medium">
+                <MapPin size={18} />
+                <span>Vue filtrée : {selectedCommune.name} ({selectedCommune.wilaya}) — Zone RPA : {selectedCommune.zoneRPA}</span>
+              </div>
+              <button 
+                onClick={() => { setSelectedCommune(null); setSearchQuery(''); }}
+                className="text-sm bg-white px-3 py-1 rounded-md shadow-sm border border-blue-200 hover:bg-blue-50 transition-colors"
+              >
+                Retirer le filtre
+              </button>
+            </div>
+          )}
+
+          {/* KPI ROW */}
+          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-6 mb-6">
+            <KpiCard 
+              icon={DollarSign} iconColor="text-blue-500" iconBg="bg-blue-100"
+              label="Capital Total Exposé" value={kpis.capital} 
+              trend={kpis.capitalTrend} isGood={kpis.capitalUp} 
+            />
+            <KpiCard 
+              icon={FileText} iconColor="text-purple-500" iconBg="bg-purple-100"
+              label="Nombre de Polices" value={kpis.police} 
+              trend={kpis.policeTrend} isGood={kpis.policeUp} 
+            />
+            <KpiCard 
+              icon={AlertTriangle} iconColor="text-red-500" iconBg="bg-red-100"
+              label="Points Chauds Détectés" value={kpis.hotspots} 
+              trend={kpis.hotspotsTrend} isGood={!kpis.hotspotsUp} // Less hotspots is good
+            />
+            <KpiCard 
+              icon={Shield} iconColor="text-orange-500" iconBg="bg-orange-100"
+              label="MPL Estimé" value={kpis.mpl} 
+              trend={kpis.mplTrend} isGood={!kpis.mplUp} // Lower MPL is good
+            />
+            <KpiCard 
+              icon={TrendingUp} iconColor="text-green-500" iconBg="bg-green-100"
+              label="Ratio d'Exposition" value={kpis.ratio} 
+              trend={kpis.ratioTrend} isGood={!kpis.ratioUp} // Lower ratio is good
+            />
+          </div>
+
+          {/* MAIN GRID */}
+          <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+            {/* LEFT COL (60%) */}
+            <div className="xl:col-span-3 flex flex-col gap-6">
+              
+               {/* BAR CHART */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-[320px]">
+                <h2 className="text-lg font-bold text-slate-800 mb-4">Cumul des Capitaux Assurés par Zone RPA</h2>
+                <div className="flex-1 w-full min-h-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart layout="vertical" data={barChartData} margin={{ top: 0, right: 30, left: 10, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                      <XAxis type="number" hide />
+                      <YAxis dataKey="zone" type="category" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 13, fontWeight: 500}} width={70} />
+                      <Tooltip 
+                        cursor={{fill: '#f1f5f9'}}
+                        contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                        formatter={(value) => [`${value.toFixed(2)} Mrd DA`, "Capital"]}
+                      />
+                      <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={32}>
+                        {barChartData.map((entry, index) => (
+                           <Cell key={`cell-${index}`} fill={ZONE_COLORS[entry.zone.replace('Zone ', '')]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+               {/* LINE CHART */}
+               <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-[320px]">
+                <h2 className="text-lg font-bold text-slate-800 mb-4">Évolution du Portefeuille 2023–2025</h2>
+                <div className="flex-1 w-full min-h-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={EVOLUTION_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                      <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} dy={10} />
+                      <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
+                      <Tooltip 
+                        contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                      />
+                      <Line type="monotone" dataKey="2023" stroke="#3b82f6" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                      <Line type="monotone" dataKey="2024" stroke="#8b5cf6" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                      <Line type="monotone" dataKey="2025" stroke="#ef4444" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex justify-center gap-6 mt-3">
+                  <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-[#3b82f6]"></div><span className="text-sm font-medium text-slate-600">2023</span></div>
+                  <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-[#8b5cf6]"></div><span className="text-sm font-medium text-slate-600">2024</span></div>
+                  <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-[#ef4444]"></div><span className="text-sm font-medium text-slate-600">2025</span></div>
+                </div>
+              </div>
+
+            </div>
+
+            {/* RIGHT COL (40%) */}
+            <div className="xl:col-span-2 flex flex-col gap-6">
+              
+              {/* PIE CHART */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center h-[320px]">
+                <h2 className="text-lg font-bold text-slate-800 mb-2 w-full">Répartition par Nature de Risque</h2>
+                <div className="flex-1 w-full min-h-0 relative flex items-center justify-center">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieData}
+                        cx="50%" cy="50%"
+                        innerRadius={60} outerRadius={100}
+                        paddingAngle={2}
+                        dataKey="value"
+                        stroke="none"
+                      >
+                        {pieData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[entry.name]} />
+                        ))}
+                      </Pie>
+                      <Tooltip 
+                         formatter={(value) => [`${value}%`, "Répartition"]}
+                         contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  {/* Center Text */}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none flex-col">
+                    <span className="text-2xl font-bold text-slate-800">
+                       {!selectedCommune ? "100%" : pieData.length === 1 ? "100%" : ""}
+                    </span>
+                    <span className="text-xs text-slate-400 font-medium">
+                       {!selectedCommune ? "Total" : pieData.length > 0 ? pieData[0].name : ""}
+                    </span>
+                  </div>
+                </div>
+                
+                <div className="mt-2 flex w-full justify-between px-2 gap-2">
+                   {!selectedCommune ? (
+                     <>
+                        <LegendItem color="#3b82f6" label="Résidentiel" value="68%" />
+                        <LegendItem color="#8b5cf6" label="Commercial" value="22%" />
+                        <LegendItem color="#f97316" label="Industriel" value="10%" />
+                     </>
+                   ) : (
+                     pieData.map(d => (
+                       <LegendItem key={d.name} color={CATEGORY_COLORS[d.name]} label={d.name} value="100%" />
+                     ))
+                   )}
+                </div>
+              </div>
+
+               {/* HOTSPOTS LIST */}
+               <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col flex-1 min-h-[320px]">
+                <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center justify-between">
+                  <span>Top 10 Communes</span>
+                  <span className="text-xs font-medium text-slate-400 bg-slate-100 px-2 py-1 rounded">Indice de Concentration</span>
+                </h2>
+                
+                <div className="flex-1 overflow-auto pr-2 space-y-4">
+                  {top10Communes.map((commune, i) => {
+                    const isSelected = selectedCommune?.id === commune.id;
+                    const isCritical = commune.indiceConcentration > 1.5;
+                    const isWarning = commune.indiceConcentration >= 1.0 && commune.indiceConcentration <= 1.5;
+                    
+                    const barColor = isCritical ? 'bg-red-500' : (isWarning ? 'bg-orange-500' : 'bg-green-500');
+                    const textColor = isCritical ? 'text-red-600' : (isWarning ? 'text-orange-600' : 'text-green-600');
+                    // max IC in mock is ~2.7
+                    const widthPercent = Math.min((commune.indiceConcentration / 3.0) * 100, 100) + "%";
+
+                    return (
+                      <div 
+                        key={commune.id} 
+                        className={`flex flex-col gap-1 p-2 rounded-lg transition-colors ${isSelected ? 'bg-blue-50 ring-1 ring-blue-200' : 'hover:bg-slate-50'}`}
+                      >
+                         <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-slate-400 w-4">{i + 1}.</span>
+                              <span className="text-sm font-semibold text-slate-700">{commune.name}</span>
+                              <span className="text-xs text-slate-400 hidden xl:inline">— {commune.wilaya}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {commune.indiceConcentration >= 1.0 && <AlertTriangle size={14} className="text-red-500" strokeWidth={3} />}
+                              <span className={`text-sm font-bold ${textColor}`}>{commune.indiceConcentration.toFixed(2)}</span>
+                            </div>
+                         </div>
+                         <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1 relative">
+                            <div className={`absolute top-0 left-0 h-full ${barColor} rounded-full`} style={{ width: widthPercent }}></div>
+                            {/* Critical threshold marker */}
+                            <div className="absolute top-0 left-[50%] h-full w-px bg-slate-300"></div>
+                         </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+            </div>
+          </div>
+          
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// Subcomponents
+
+function KpiCard(props) {
+  const { icon: IconComponent, iconColor, iconBg, label, value, trend, isGood } = props;
+  return (
+    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow group flex flex-col justify-between h-36">
+      <div className="flex justify-between items-start">
+        <div className={`p-3 rounded-xl ${iconBg} ${iconColor} transition-transform group-hover:scale-110`}>
+          <IconComponent size={24} />
+        </div>
+        <div className={`flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full ${
+          isGood ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'
+        }`}>
+          {isGood ? '↑' : '↓'} {trend}
+        </div>
+      </div>
+      <div>
+        <h3 className="text-[28px] font-bold text-slate-800 leading-tight tracking-tight mt-2">{value}</h3>
+        <p className="text-sm font-medium text-slate-500 mt-1">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function LegendItem({ color, label, value }) {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="flex items-center gap-1.5">
+        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }}></div>
+        <span className="text-xs font-medium text-slate-500">{label}</span>
+      </div>
+      <span className="text-sm font-bold text-slate-800">{value}</span>
+    </div>
+  );
+}
